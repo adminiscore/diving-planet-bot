@@ -243,7 +243,9 @@ services:
     image: redis:7-alpine
     container_name: dp-chatwoot-redis
     restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass ${CHATWOOT_REDIS_PASSWORD:-chatwoot_changeme}
+    # Excepción a la congelación del repo (NEXUS D20, pregunta 7, 15-nov-2026): la cola de trabajos de Chatwoot (Sidekiq) vive
+    # aquí, así que no se tira ninguna clave al llenarse; con allkeys-lru se podían perder trabajos.
+    command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --requirepass ${CHATWOOT_REDIS_PASSWORD:-chatwoot_changeme}
     volumes:
       - redis_data_chatwoot:/data
     healthcheck:
@@ -256,7 +258,9 @@ services:
 
   dp-chatwoot:
     logging: *registro-limitado
-    image: chatwoot/chatwoot:latest
+    # Excepción a la congelación del repo (NEXUS D20, pregunta 7, 15-nov-2026): versión fijada, la que corría (v4.15.1 desde
+    # su /api). El motor nuevo necesita v4.15.0 o más para leer una conversación con el token de su agent bot.
+    image: chatwoot/chatwoot:v4.15.1
     container_name: dp-chatwoot
     restart: unless-stopped
     depends_on:
@@ -268,7 +272,7 @@ services:
       SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE:-change_me_to_a_random_secret_key_base}
       FRONTEND_URL: https://chatwoot.is-core.dev
       DEFAULT_LOCALE: es
-      ENABLE_ACCOUNT_SIGNUP: "true"
+      ENABLE_ACCOUNT_SIGNUP: "false"     # cerrado también en Super Admin (D20, pregunta 7)
       DATABASE_URL: postgresql://postgres:${CHATWOOT_POSTGRES_PASSWORD:-chatwoot_changeme}@dp-chatwoot-postgres:5432/chatwoot_production
       REDIS_URL: redis://:${CHATWOOT_REDIS_PASSWORD:-chatwoot_changeme}@dp-chatwoot-redis:6379/1
       REDIS_SIDEKIQ_URL: redis://:${CHATWOOT_REDIS_PASSWORD:-chatwoot_changeme}@dp-chatwoot-redis:6379/2?read_timeout=10&connect_timeout=10
@@ -277,12 +281,16 @@ services:
       MAILER_SENDER_EMAIL: noreply@divingplanet.org
     entrypoint: docker/entrypoints/rails.sh
     command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    # Excepción a la congelación del repo (NEXUS D20, pregunta 7, 15-nov-2026): los ficheros de Chatwoot (adjuntos, avatares) en un
+    # volumen, compartido con el worker; antes vivían dentro del contenedor y se perdían al recrearlo.
+    volumes:
+      - chatwoot_storage:/app/storage
     networks:
       - dp-net
 
   dp-chatwoot-worker:
     logging: *registro-limitado
-    image: chatwoot/chatwoot:latest
+    image: chatwoot/chatwoot:v4.15.1
     container_name: dp-chatwoot-worker
     restart: unless-stopped
     depends_on:
@@ -294,12 +302,14 @@ services:
       SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE:-change_me_to_a_random_secret_key_base}
       FRONTEND_URL: https://chatwoot.is-core.dev
       DEFAULT_LOCALE: es
-      ENABLE_ACCOUNT_SIGNUP: "true"
+      ENABLE_ACCOUNT_SIGNUP: "false"     # cerrado también en Super Admin (D20, pregunta 7)
       DATABASE_URL: postgresql://postgres:${CHATWOOT_POSTGRES_PASSWORD:-chatwoot_changeme}@dp-chatwoot-postgres:5432/chatwoot_production
       REDIS_URL: redis://:${CHATWOOT_REDIS_PASSWORD:-chatwoot_changeme}@dp-chatwoot-redis:6379/1
       REDIS_SIDEKIQ_URL: redis://:${CHATWOOT_REDIS_PASSWORD:-chatwoot_changeme}@dp-chatwoot-redis:6379/2?read_timeout=10&connect_timeout=10
       RAILS_ENV: production
     command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    volumes:
+      - chatwoot_storage:/app/storage
     networks:
       - dp-net
 
@@ -316,3 +326,4 @@ volumes:
   redis_data_pre:
   redis_data_pro:
   redis_data_chatwoot:
+  chatwoot_storage:

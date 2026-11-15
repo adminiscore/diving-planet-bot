@@ -15,6 +15,18 @@ pre.is-core.dev {
         reverse_proxy coral-hub:8000
     }
     # <<< coral
+    # >>> nexus: el motor nuevo (adminiscore/nexus, D20 §2), en sus propios contenedores. Solo dos rutas: el webhook
+    # de su agent bot (POST, con un segmento secreto en la ruta y la firma de Chatwoot) y su panel (con contraseña).
+    # Excepción a la congelación del repo (D20, pregunta 7, 15-nov-2026).
+    handle /nexus/chatwoot/* {
+        uri strip_prefix /nexus
+        reverse_proxy nexus-pre:8000
+    }
+    handle /nexus/dashboard* {
+        uri strip_prefix /nexus
+        reverse_proxy nexus-pre:8000
+    }
+    # <<< nexus
     reverse_proxy dp-pre-bot:8000
 }
 
